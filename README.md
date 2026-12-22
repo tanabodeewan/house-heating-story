@@ -2,7 +2,7 @@
 
 An interactive, scrolling 3D story that explains — in plain language — what our Quantitative Analysis course project found about the **UCI Energy Efficiency** dataset: 768 simulated houses, and how their design choices relate to the heating they need.
 
-**Live page:** `https://<your-username>.github.io/<repository-name>/` (after GitHub Pages is switched on)
+**Live page:** https://tanabodeewan.github.io/house-heating-story/
 
 ## What it shows
 

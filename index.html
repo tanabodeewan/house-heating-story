@@ -181,7 +181,7 @@ const S = [
     tech: 'Dataset: UCI Energy Efficiency (Tsanas & Xifara, 2012), 768 buildings simulated in Ecotect for Athens; every building has a volume of 771.75 m³.' },
   { scene: { houses: [H(12, 0.25, 1, 2)] },
     t: 'Only eight design choices change',
-    p: `The designers changed just a few things: the <b>shape</b> of the house (how the blocks are arranged), <b>how much window</b> it has, <b>which side</b> most windows are on, and <b>which way</b> the house points. Mixing these gave 768 different houses.`,
+    p: `The designers changed just a few things: the <b>shape</b> of the house (how the blocks are arranged), <b>how much window</b> it has, <b>which side</b> most windows are on, and <b>which way</b> the house points. Mixing these gave 768 different houses. From here on, the blocks are drawn as finished houses, with flat roofs as in the simulation.`,
     n: () => big([['768', 'different houses'], ['12', 'shapes'], ['8', 'design choices']]),
     tech: 'The eight predictors: relative compactness, surface area, wall area, roof area, overall height (shape); glazing area; glazing area distribution; orientation.' },
   { scene: { houses: [H(lo.s, lo.glz, lo.dist || 1, lo.ori, 'Needs the least heat'), H(hi.s, hi.glz, hi.dist || 1, hi.ori, 'Needs the most heat')] },
@@ -277,8 +277,12 @@ function house(h, idx, opt) {
   const wall = new THREE.MeshLambertMaterial({ color: base.clone().lerp(new THREE.Color(0xffffff), 0.45) }), roof = new THREE.MeshLambertMaterial({ color: base.clone().multiplyScalar(0.82) });
   const glass = new THREE.MeshPhongMaterial({ color: 0x1b4f78, specular: 0x9fd4ff, shininess: 90, side: THREE.DoubleSide }), frameM = new THREE.MeshLambertMaterial({ color: 0xffffff });
   const box = new THREE.BoxGeometry(CUBE, CUBE, CUBE), eg = new THREE.EdgesGeometry(box), lm = new THREE.LineBasicMaterial({ color: 0x2a3946, transparent: true, opacity: 0.25 });
+  const rimGeo = new THREE.BoxGeometry(CUBE + 0.36, 0.28, CUBE + 0.36), rimM = new THREE.MeshLambertMaterial({ color: base.clone().multiplyScalar(0.62) });
+  const bandGeo = new THREE.BoxGeometry(CUBE + 0.12, 0.18, CUBE + 0.12), bandM = new THREE.MeshLambertMaterial({ color: 0xf4f4f2 });
   let n = 0; cells.forEach(([x, z, k]) => { for (let l = 0; l < k; l++) {
-    const cg = new THREE.Group(); const m = new THREE.Mesh(box, [wall, wall, roof, wall, wall, wall]); m.castShadow = m.receiveShadow = true; cg.add(m); cg.add(new THREE.LineSegments(eg, lm));
+    const cg = new THREE.Group(); const m = new THREE.Mesh(box, [wall, wall, roof, wall, wall, wall]); m.castShadow = m.receiveShadow = true; cg.add(m); if (opt.drop || opt.plain) cg.add(new THREE.LineSegments(eg, lm));
+    if (!opt.plain && l === k - 1) { const rim = new THREE.Mesh(rimGeo, rimM); rim.position.y = CUBE / 2 + 0.14; rim.castShadow = true; cg.add(rim); }
+    if (!opt.plain && l === 1) { const band = new THREE.Mesh(bandGeo, bandM); band.position.y = -CUBE / 2; cg.add(band); }
     cg.position.set((x - cx) * CUBE, CUBE / 2 + l * CUBE, (z - cz) * CUBE); cg.userData.y = cg.position.y; cg.userData.delay = opt.drop ? (l * 9 + n++) * 70 : idx * 120; G.add(cg); cubes.push(cg); } });
   const rot = (h.ori - 2) * Math.PI / 2;
   const world = (dx, dz) => { const c = Math.cos(rot), sn = Math.sin(rot); const wx = dx * c + dz * sn, wz = -dx * sn + dz * c; return Math.abs(wz) > Math.abs(wx) ? (wz < 0 ? 'n' : 's') : (wx > 0 ? 'e' : 'w'); };
@@ -290,8 +294,15 @@ function house(h, idx, opt) {
     const a = Math.min(h.glz * FLOOR * share / fl.length, 12.25 * 0.85), w = Math.min(CUBE * 0.9, Math.sqrt(a) * 1.25), hg = a / w;
     fl.forEach(([x, z, l, dx, dz]) => { const px = (x - cx) * CUBE + dx * (CUBE / 2 + 0.05), py = l * CUBE + CUBE * 0.53, pz = (z - cz) * CUBE + dz * (CUBE / 2 + 0.05);
       const fr = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.22, hg + 0.22), frameM); fr.position.set(px - dx * 0.01, py, pz - dz * 0.01); fr.lookAt(fr.position.x + dx, py, fr.position.z + dz); win.add(fr);
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(w, hg), glass); p.position.set(px + dx * 0.01, py, pz + dz * 0.01); p.lookAt(p.position.x + dx, py, p.position.z + dz); win.add(p); });
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(w, hg), glass); p.position.set(px + dx * 0.01, py, pz + dz * 0.01); p.lookAt(p.position.x + dx, py, p.position.z + dz); win.add(p);
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(dx ? 0.3 : w + 0.4, 0.12, dz ? 0.3 : w + 0.4), frameM); sill.position.set(px + dx * 0.12, py - hg / 2 - 0.12, pz + dz * 0.12); win.add(sill); });
   });
+  if (!opt.plain) { // front door on the first ground-floor wall facing local south (or any ground-floor wall)
+    const all = []; cells.forEach(([x, z, k]) => [[0, 1], [1, 0], [-1, 0], [0, -1]].forEach(([dx, dz]) => { if (!HH[(x + dx) + ',' + (z + dz)]) all.push([x, z, dx, dz]); }));
+    const [x, z, dx, dz] = all.find((f) => f[3] === 1) || all[0];
+    const door = new THREE.Mesh(new THREE.BoxGeometry(dx ? 0.12 : 1.15, 2.25, dz ? 0.12 : 1.15), new THREE.MeshLambertMaterial({ color: 0x6b4a32 }));
+    door.position.set((x - cx) * CUBE + dx * (CUBE / 2 + 0.04), 1.13, (z - cz) * CUBE + dz * (CUBE / 2 + 0.04) + (dx ? 0.9 : 0) ); if (!dx) door.position.x += -0.95; win.add(door);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(dx ? 0.7 : 1.7, 0.16, dz ? 0.7 : 1.7), frameM); step.position.set(door.position.x + dx * 0.35, 0.08, door.position.z + dz * 0.35); win.add(step); }
   G.add(win); G.rotation.y = rot;
   const ext = Math.hypot((Math.max(...xs) - Math.min(...xs) + 1) * CUBE, (Math.max(...zs) - Math.min(...zs) + 1) * CUBE) / 2;
   const outer = new THREE.Group(); outer.add(G); outer.userData.cubes = cubes; outer.userData.inner = G;
